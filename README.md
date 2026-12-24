@@ -10,7 +10,7 @@ Explore your notes as a 3D graph where every project has its own space.
 - **Your graph settings apply.** It uses your theme colors and the color groups, node size and line thickness of the core graph.
 - **One project or all.** Pick a project from the menu; the choice is remembered.
 - **Color legend.** With a project selected, it shows what each color means.
-- **Private.** No network use, and your notes are never modified.
+- **Private.** No network use, and your notes are never modified. The layout is remembered on each device, without note names, so the graph opens faster next time.
 
 Works on desktop and mobile.
 
@@ -72,7 +72,7 @@ Explora tus notas en un grafo 3D donde cada proyecto tiene su propio espacio.
 - **Usa tus ajustes del grafo:** colores del tema, grupos de color, tamaño de punto y grosor de línea.
 - **Un proyecto o todos,** desde el menú de arriba.
 - **Leyenda de colores,** tomada de la nota `_Colores.md` de cada proyecto (tabla de color, consulta y significado, como la de arriba).
-- **Privado:** no usa internet ni modifica tus notas.
+- **Privado:** no usa internet ni modifica tus notas. Cada dispositivo recuerda las posiciones, sin nombres de notas, para abrir más rápido.
 
 Funciona en computador y en celular: un dedo gira, dos dedos acercan y desplazan, un toque resalta una nota y otro toque la abre. Ábrelo con el icono **Grafo 3D** o con **Project Spheres: Abrir** en la paleta de comandos.
 

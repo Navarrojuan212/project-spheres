@@ -1,7 +1,7 @@
 {
   "id": "project-spheres",
   "name": "Project Spheres",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "minAppVersion": "1.11.7",
   "description": "Explore your notes as a 3D graph where each top-level folder is a project with its own space and color legend.",
   "author": "Navarro",

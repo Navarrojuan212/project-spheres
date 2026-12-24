@@ -26,63 +26,106 @@ function empaquetar(lista, hueco, aplanar) {
   for (let k = 0; k < 900; k++) {
     if (k < 700) for (const e of lista) { e.p[0] *= 0.985; e.p[1] *= 0.985 * (0.9 + 0.1 * aplanar); e.p[2] *= 0.985; }
     for (let i = 0; i < lista.length; i++) for (let j = i + 1; j < lista.length; j++) {
-      const a = lista[i], b = lista[j];
-      let v = [b.p[0] - a.p[0], b.p[1] - a.p[1], b.p[2] - a.p[2]], d = Math.hypot(...v);
-      if (d < 1e-3) { v = direccion(j, lista.length); d = 1; }
-      const falta = a.r + b.r + hueco - d;
-      if (falta > 0) for (let c = 0; c < 3; c++) { a.p[c] -= (v[c] / d) * falta / 2; b.p[c] += (v[c] / d) * falta / 2; }
+      const a = lista[i].p, b = lista[j].p; let x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], d = Math.sqrt(x * x + y * y + z * z);
+      if (d < 1e-3) { [x, y, z] = direccion(j, lista.length); d = 1; }
+      const falta = lista[i].r + lista[j].r + hueco - d; if (falta <= 0) continue;
+      const f = falta / 2 / d; a[0] -= x * f; a[1] -= y * f; a[2] -= z * f; b[0] += x * f; b[1] += y * f; b[2] += z * f;
     }
   }
 }
 /* Centra el conjunto en su esfera envolvente y devuelve su radio. */
-function envolver(lista) {
+function envolver(lista, vueltas = 400) {
   const c = [0, 0, 0];
-  for (let k = 0; k < 400; k++) {
+  for (let k = 0; k < vueltas; k++) {
     let lejos = null, r = -1;
-    for (const e of lista) { const d = Math.hypot(e.p[0] - c[0], e.p[1] - c[1], e.p[2] - c[2]) + e.r; if (d > r) { r = d; lejos = e; } }
+    for (const e of lista) { const x = e.p[0] - c[0], y = e.p[1] - c[1], z = e.p[2] - c[2], d = Math.sqrt(x * x + y * y + z * z) + e.r; if (d > r) { r = d; lejos = e; } }
     for (let i = 0; i < 3; i++) c[i] += (lejos.p[i] - c[i]) / (k + 2);
   }
   for (const e of lista) for (let i = 0; i < 3; i++) e.p[i] -= c[i];
-  return Math.max(...lista.map(e => Math.hypot(...e.p) + e.r));
+  return lista.reduce((m, e) => Math.max(m, Math.hypot(e.p[0], e.p[1], e.p[2]) + e.r), 0);
 }
-/* Un paso de fisica dentro de un proyecto: se repelen, los enlaces tiran, el centro atrae. */
+/* Pasa las notas de un proyecto a listas planas; n.p sigue siendo la posicion de cada nota. */
+function aplanar(g) {
+  const n = g.notas.length; g.P = new Float32Array(3 * n); g.V = new Float32Array(3 * n); g.E = new Int32Array(2 * g.enlaces.length);
+  g.notas.forEach((x, i) => { g.P.set(x.p, 3 * i); x.p = g.P.subarray(3 * i, 3 * i + 3); x.i = i; });
+  g.enlaces.forEach(([a, b], k) => { g.E[2 * k] = a.i; g.E[2 * k + 1] = b.i; });
+}
+const LEJOS = 180; // mas alla de esta distancia dos notas ya no se empujan
+/* Un paso de fisica dentro de un proyecto: se repelen, los enlaces tiran, el centro atrae.
+   Las notas se reparten en casillas y cada una solo mira las casillas vecinas. */
 function paso(g, alfa) {
-  const N = g.notas;
-  for (let i = 0; i < N.length; i++) {
-    const a = N[i], p = a.p;
-    for (let j = i + 1; j < N.length; j++) {
-      const b = N[j], x = b.p[0] - p[0], y = b.p[1] - p[1], z = b.p[2] - p[2], d2 = Math.max(60, x * x + y * y + z * z); if (d2 > 32400) continue; // lejos ya no se empujan
-      const f = (5200 * alfa) / (d2 * Math.sqrt(d2)) * 10;
-      a.v[0] -= x * f; a.v[1] -= y * f; a.v[2] -= z * f; b.v[0] += x * f; b.v[1] += y * f; b.v[2] += z * f;
+  const { P, V, E, notas } = g, n = notas.length, min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { const v = P[3 * i + c]; if (v < min[c]) min[c] = v; if (v > max[c]) max[c] = v; }
+  let lado = LEJOS; const dim = () => min.map((m, c) => Math.floor((max[c] - m) / lado) + 1); let D = dim();
+  while (D[0] * D[1] * D[2] > 60000) { lado *= 1.5; D = dim(); }
+  const nx = D[0], nxy = D[0] * D[1], total = nxy * D[2], ini = new Int32Array(total + 1), casilla = new Int32Array(n);
+  for (let i = 0; i < n; i++) { const k = Math.floor((P[3 * i] - min[0]) / lado) + nx * Math.floor((P[3 * i + 1] - min[1]) / lado) + nxy * Math.floor((P[3 * i + 2] - min[2]) / lado); casilla[i] = k; ini[k + 1]++; }
+  for (let k = 0; k < total; k++) ini[k + 1] += ini[k];
+  const pos = ini.slice(0, total), orden = new Int32Array(n), Q = new Float32Array(3 * n), W = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) { const o = pos[casilla[i]]++; orden[o] = i; Q[3 * o] = P[3 * i]; Q[3 * o + 1] = P[3 * i + 1]; Q[3 * o + 2] = P[3 * i + 2]; }
+  const fuerza = 52000 * alfa, tope = LEJOS * LEJOS;
+  const empujar = (a, desde, hasta) => {
+    const ax = Q[a], ay = Q[a + 1], az = Q[a + 2]; let vx = 0, vy = 0, vz = 0;
+    for (let b = desde; b < hasta; b += 3) {
+      const x = Q[b] - ax, y = Q[b + 1] - ay, z = Q[b + 2] - az; let d2 = x * x + y * y + z * z; if (d2 > tope) continue;
+      if (d2 < 60) d2 = 60; const f = fuerza / (d2 * Math.sqrt(d2));
+      vx -= x * f; vy -= y * f; vz -= z * f; W[b] += x * f; W[b + 1] += y * f; W[b + 2] += z * f;
     }
-    for (let c = 0; c < 3; c++) a.v[c] -= p[c] * 0.035 * alfa;
+    W[a] += vx; W[a + 1] += vy; W[a + 2] += vz;
+  };
+  for (let cz = 0, k = 0; cz < D[2]; cz++) for (let cy = 0; cy < D[1]; cy++) for (let cx = 0; cx < nx; cx++, k++) {
+    const a0 = 3 * ini[k], a1 = 3 * ini[k + 1]; if (a0 === a1) continue;
+    for (let a = a0; a < a1; a += 3) empujar(a, a + 3, a1);
+    for (let q = 14; q < 27; q++) { // las 13 casillas vecinas que van despues
+      const x = cx + (q % 3) - 1, y = cy + (Math.floor(q / 3) % 3) - 1, z = cz + Math.floor(q / 9) - 1;
+      if (x < 0 || y < 0 || x >= nx || y >= D[1] || z >= D[2]) continue;
+      const v = x + nx * y + nxy * z, b0 = 3 * ini[v], b1 = 3 * ini[v + 1];
+      if (b0 < b1) for (let a = a0; a < a1; a += 3) empujar(a, b0, b1);
+    }
   }
-  for (const [a, b] of g.enlaces) {
-    const x = b.p[0] - a.p[0], y = b.p[1] - a.p[1], z = b.p[2] - a.p[2], d = Math.hypot(x, y, z) || 1;
-    const f = ((d - LARGO) / d) * alfa * 0.55 / Math.min(a.gl, b.gl), t = b.gl / (a.gl + b.gl), s = [x, y, z];
-    for (let c = 0; c < 3; c++) { a.v[c] += s[c] * f * t; b.v[c] -= s[c] * f * (1 - t); }
+  for (let o = 0; o < n; o++) { const i = 3 * orden[o]; for (let c = 0; c < 3; c++) V[i + c] += W[3 * o + c] - P[i + c] * 0.035 * alfa; }
+  for (let k = 0; k < E.length; k += 2) {
+    const a = 3 * E[k], b = 3 * E[k + 1], ga = notas[E[k]].gl, gb = notas[E[k + 1]].gl, x = P[b] - P[a], y = P[b + 1] - P[a + 1], z = P[b + 2] - P[a + 2], d = Math.sqrt(x * x + y * y + z * z) || 1;
+    const f = ((d - LARGO) / d) * alfa * 0.55 / Math.min(ga, gb), s = f * gb / (ga + gb), u = f - s;
+    V[a] += x * s; V[a + 1] += y * s; V[a + 2] += z * s; V[b] -= x * u; V[b + 1] -= y * u; V[b + 2] -= z * u;
   }
-  for (const n of N) for (let c = 0; c < 3; c++) { n.v[c] *= 0.6; if (!n.fija) n.p[c] += Math.max(-25, Math.min(25, n.v[c])); }
+  for (let i = 0; i < n; i++) { const quieta = notas[i].fija; for (let c = 3 * i; c < 3 * i + 3; c++) { V[c] *= 0.6; if (!quieta) P[c] += Math.max(-25, Math.min(25, V[c])); } }
 }
-function repartir(notas, enlaces, esfuerzo = 1) {
+/* Separa las notas por proyecto y les da una posicion inicial: la guardada o una provisional.
+   g.k de g.pasos dice cuanto falta por acomodar. */
+function agrupar(notas, enlaces, esfuerzo = 1, guardado = null) {
   const raices = new Map();
   for (const n of notas) {
-    const i = n.id.indexOf('/'), raiz = n.raiz || (i > 0 ? n.id.slice(0, i) : '');
+    const i = n.id.indexOf('/'), raiz = n.raiz || (i > 0 && !n.falta ? n.id.slice(0, i) : '');
     if (!raices.has(raiz)) raices.set(raiz, { nombre: raiz, notas: [], enlaces: [] });
-    n.grupo = raices.get(raiz); n.grupo.notas.push(n); n.gl = 0; n.v = [0, 0, 0];
+    n.grupo = raices.get(raiz); n.grupo.notas.push(n); n.gl = 0; n.p = null;
   }
-  for (const e of enlaces) if (e[0].grupo === e[1].grupo) { e[0].grupo.enlaces.push(e); e[0].gl++; e[1].gl++; }
+  for (const e of enlaces) if (e[0].grupo && e[0].grupo === e[1].grupo) { e[0].grupo.enlaces.push(e); e[0].gl++; e[1].gl++; }
   const grupos = [...raices.values()].sort((a, b) => b.notas.length - a.notas.length);
   for (const g of grupos) {
-    const n = g.notas.length;
-    g.notas.forEach((x, i) => { x.p = direccion(i, n).map(c => c * 30 * Math.cbrt(n) * Math.cbrt((i + 1) / n)); });
-    const pasos = Math.max(Math.round(60 * esfuerzo), Math.min(320, Math.round((4e7 * esfuerzo) / (n * n + 1))));
-    for (let k = 0; k < pasos; k++) paso(g, Math.pow(0.01, k / pasos));
-    g.r = envolver(g.notas) + 8;
+    const n = g.notas.length, R = 30 * Math.cbrt(n); let nuevas = 0;
+    if (guardado) for (const x of g.notas) x.p = guardado.p[resumen(x.id)] || null;
+    g.notas.forEach((x, i) => {
+      if (x.p) return;
+      nuevas++; const d = direccion(i, n), v = guardado && x.vecinos && [...x.vecinos].find(y => y.grupo === g && y.p); // junto a una vecina ya colocada
+      x.p = v ? [0, 1, 2].map(c => v.p[c] + d[c] * LARGO) : d.map(c => c * R * Math.cbrt((i + 1) / n));
+    });
+    g.pasos = Math.round(Math.max(80, Math.min(320, 250000 / n)) * esfuerzo);
+    g.k = nuevas > n * 0.3 ? 0 : nuevas || !guardado || guardado.g[resumen(g.nombre)] !== g.enlaces.length ? Math.round(g.pasos * 0.75) : g.pasos;
+    aplanar(g);
   }
-  if (grupos.length) { empaquetar(grupos, (grupos.reduce((s, g) => s + g.r, 0) / grupos.length) * SEPARACION, 0.15); envolver(grupos); }
   return grupos;
 }
+/* Mide cada proyecto y calcula donde va, sin que se toquen. */
+function colocar(grupos) {
+  if (!grupos.length) return;
+  for (const g of grupos) g.r = envolver(g.notas, g.notas.length > 500 ? 60 : 400) + 8;
+  const l = grupos.map(g => ({ r: g.r, p: [0, 0, 0] }));
+  empaquetar(l, (l.reduce((s, g) => s + g.r, 0) / l.length) * SEPARACION, 0.15); envolver(l);
+  grupos.forEach((g, i) => { g.destino = l[i].p; if (!g.p) g.p = [...l[i].p]; });
+}
+/* Texto a numero corto, para guardar posiciones sin nombres de notas. */
+function resumen(s) { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = (a * 33) ^ c; b = (b * 31 + c) | 0; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); }
 
 /* ---------- color ---------- */
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -135,7 +178,22 @@ class Grafo {
     this.despertar(); this.lienzo.width = Math.max(1, this.w * this.dpr); this.lienzo.height = Math.max(1, this.h * this.dpr);
   }
   /* ajustes: el graph.json del grafo clasico (colores, tamano de punto y de linea, huerfanas) */
-  datos(notas, pares, ajustes) {
+  pendiente() { return this.grupos.some(g => g.k < g.pasos); }
+  /* Acomoda los proyectos durante ms milisegundos como mucho (un paso al menos). */
+  avanzar(ms) {
+    const t0 = performance.now();
+    do {
+      const g = this.grupos.reduce((a, b) => (b.k < b.pasos && (!a || b.k / b.pasos < a.k / a.pasos) ? b : a), null); if (!g) return;
+      paso(g, Math.pow(0.01, g.k / g.pasos)); g.k++;
+    } while (performance.now() - t0 < ms);
+  }
+  /* Posiciones para no recalcular la proxima vez. */
+  posiciones() {
+    const s = { p: {}, g: {} };
+    for (const g of this.grupos) { s.g[resumen(g.nombre)] = g.enlaces.length; for (const n of g.notas) s.p[resumen(n.id)] = [Math.round(n.p[0]), Math.round(n.p[1]), Math.round(n.p[2])]; }
+    return s;
+  }
+  datos(notas, pares, ajustes, guardado) {
     this.ajustes = ajustes || {}; const idx = new Map(notas.map(n => [n.id, n]));
     notas.forEach(n => { n.vecinos = new Set(); }); this.enlaces = []; const vistos = new Set();
     for (const [a, b] of pares) {
@@ -146,15 +204,17 @@ class Grafo {
     if (this.ajustes.showOrphans === false) notas = notas.filter(n => n.vecinos.size);
     const tam = this.ajustes.nodeSizeMultiplier || 1;
     notas.forEach(n => { n.r = Math.max(4, Math.min(1.5 * Math.sqrt(n.vecinos.size + 1), 15)) * tam; });
-    this.notas = notas; this.grupos = repartir(notas, this.enlaces, this.movil ? 0.3 : 1); colorear(notas, this.ajustes.colorGroups);
-    this.sobre = this.ultimo = this.fijada = null; this.despertar(); this.alfa = 0; this.encuadrar(!this.tocado);
+    this.notas = notas; this.grupos = agrupar(notas, this.enlaces, this.movil ? 0.6 : 1, guardado); colorear(notas, this.ajustes.colorGroups);
+    this.sobre = this.ultimo = this.fijada = this.tomada = null; this.alfa = 0; this.despertar();
+    this.avanzar(this.movil ? 60 : 250); colocar(this.grupos); this.colocadoMs = performance.now(); this.encuadrar(!this.tocado);
+    if (guardado && !this.pendiente()) this.brote = 1; // ya estaba acomodado: se muestra entero
   }
-  encuadrar(aplicar) {
+  encuadrar(aplicar, suave) {
     if (!this.grupos.length || !this.w) return;
     this.foco = Math.min(this.w, this.h) * 1.2;
-    const R = Math.max(...this.grupos.map(g => Math.hypot(...g.p) + g.r));
+    const R = Math.max(...this.grupos.map(g => Math.hypot(...g.destino) + g.r));
     this.distTodo = Math.max(R * this.foco / (this.w * 0.5), R * 0.9 * this.foco / (this.h * 0.47));
-    if (aplicar) { this.meta.dist = this.cam.dist = this.distTodo; this.meta.c = [0, 0, 0]; this.cam.c = [0, 0, 0]; }
+    if (aplicar) { this.meta.dist = this.distTodo; this.meta.c = [0, 0, 0]; if (!suave) { this.cam.dist = this.distTodo; this.cam.c = [0, 0, 0]; } }
   }
   eventos() {
     const L = this.lienzo; let modo = null, x0 = 0, y0 = 0, movio = 0;
@@ -248,35 +308,45 @@ class Grafo {
   }
   cuadro(ms) {
     if (!this.caja.offsetParent || !this.grupos.length || !this.w) return;
-    const reposo = ms - this.ultimoGesto > 2500 && !(this.alfa > 0.005) && this.brote >= 1;
+    const falta = this.pendiente(), reposo = !falta && ms - this.ultimoGesto > 2500 && !(this.alfa > 0.005) && this.brote >= 1;
     if (reposo && this.antes && ms - this.antes < (this.movil ? 1000 : 30)) return; // en reposo, ~30 cuadros por segundo; en el celular uno, para cuidar la bateria
     const dt = Math.min(0.1, (ms - (this.antes || ms)) / 1000); this.antes = ms;
     if (!this.temaMs || ms - this.temaMs > 2000) { this.leerTema(); this.temaMs = ms; }
+    if (falta) {
+      this.avanzar(this.movil ? 14 : 10); const listo = !this.pendiente();
+      if (listo || ms - this.colocadoMs > (this.movil ? 1200 : 500)) { colocar(this.grupos); this.colocadoMs = ms; this.encuadrar(!this.tocado, true); }
+      if (listo) { this.despertar(); if (this.acciones.guardar) this.acciones.guardar(this.posiciones()); }
+    }
+    for (const g of this.grupos) if (g.destino) for (let i = 0; i < 3; i++) g.p[i] += (g.destino[i] - g.p[i]) * (1 - Math.exp(-dt * 5));
     this.brote = this.quieto ? 1 : Math.min(1, this.brote + dt / 1.1);
     if (reposo && !this.quieto && !this.sobre && !this.movil) this.meta.giro += dt * 0.03;
-    if (this.alfa > 0.005) { for (const g of this.grupos) if (g.notas.length < 900 && (!this.tomada || this.tomada.grupo === g)) paso(g, this.alfa); if (!this.tomada) this.alfa *= 0.96; }
+    if (this.alfa > 0.005) { for (const g of this.grupos) if (g.notas.length < (this.movil ? 900 : 2500) && (!this.tomada || this.tomada.grupo === g)) paso(g, this.alfa); if (!this.tomada) this.alfa *= 0.96; }
     const k = 1 - Math.exp(-dt * 9), c = this.cam, m = this.meta;
     c.giro += (m.giro - c.giro) * k; c.alto += (m.alto - c.alto) * k; c.dist += (m.dist - c.dist) * k;
     for (let i = 0; i < 3; i++) c.c[i] += (m.c[i] - c.c[i]) * k;
     this.cg = Math.cos(c.giro); this.sg = Math.sin(c.giro); this.ca = Math.cos(c.alto); this.sa = Math.sin(c.alto);
+    this.moviendo = falta || this.brote < 1 || Math.abs(m.giro - c.giro) + Math.abs(m.alto - c.alto) > 0.002 || Math.abs(m.dist - c.dist) > c.dist * 0.002 || Math.hypot(m.c[0] - c.c[0], m.c[1] - c.c[1], m.c[2] - c.c[2]) > c.dist * 0.001;
     this.luz += ((this.sobre ? 1 : 0) - this.luz) * (1 - Math.exp(-dt * 14));
     this.dibujar();
   }
   dibujar() {
     const x = this.ctx, C = this.c, cam = this.cam, b = 1 - Math.pow(1 - this.brote, 3);
     x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); x.fillStyle = rgba(C.fondo, 1); x.fillRect(0, 0, this.w, this.h);
+    const minimo = this.notas.length > 3000 ? 0.8 : 1.6; // con miles de notas, puntos mas finos
     for (const n of this.notas) {
       const g = n.grupo.p, X0 = g[0] + n.p[0] * b - cam.c[0], Y0 = g[1] + n.p[1] * b - cam.c[1], Z0 = g[2] + n.p[2] * b - cam.c[2];
       const X = X0 * this.cg + Z0 * this.sg, Z = -X0 * this.sg + Z0 * this.cg, Y = Y0 * this.ca - Z * this.sa, z = Y0 * this.sa + Z * this.ca + cam.dist, s = this.foco / Math.max(z, 1);
-      n.q = { x: this.w / 2 + X * s, y: this.h / 2 - Y * s, s, z }; n.pr = Math.max(1.6, n.r * s);
+      const q = n.q || (n.q = {}); q.x = this.w / 2 + X * s; q.y = this.h / 2 - Y * s; q.s = s; q.z = z; n.pr = Math.max(minimo, n.r * s);
       n.bruma = Math.max(0.4, Math.min(1, 1.25 - 0.85 * (z - cam.dist + this.distTodo * 0.35) / (this.distTodo * 0.9))); // lo lejano se apaga un poco
     }
     this.apuntar();
     const foco = this.sobre || (this.luz > 0.02 ? this.ultimo : null), L = foco ? this.luz : 0; if (this.sobre) this.ultimo = this.sobre;
     // lineas: por tramos de profundidad, para no trazar una a una
     const tramos = new Map(), vivas = [], grosor = this.ajustes.lineSizeMultiplier || 1;
+    const salto = this.movil && this.moviendo ? Math.ceil(this.enlaces.length / 3000) : 1; let cuenta = 0; // en movimiento, el celular traza solo una parte
     for (const e of this.enlaces) {
-      const [a, c] = e; if (!a.q || !c.q || a.q.z < 10 || c.q.z < 10) continue;
+      const [a, c] = e; if (salto > 1 && ++cuenta % salto && a !== foco && c !== foco) continue; if (!a.q || !c.q || a.q.z < 10 || c.q.z < 10) continue;
+      if ((a.q.x < 0 && c.q.x < 0) || (a.q.y < 0 && c.q.y < 0) || (a.q.x > this.w && c.q.x > this.w) || (a.q.y > this.h && c.q.y > this.h)) continue; // fuera de la pantalla
       if (foco && (a === foco || c === foco)) { vivas.push(e); continue; }
       const k = Math.round((a.bruma + c.bruma) * 4); if (!tramos.has(k)) tramos.set(k, []); tramos.get(k).push(e);
     }
@@ -284,12 +354,17 @@ class Grafo {
     x.lineWidth = grosor;
     for (const [k, l] of tramos) { x.strokeStyle = rgba(C.linea, (k / 8) * (1 - 0.8 * L)); trazar(l); }
     if (vivas.length) { x.strokeStyle = rgba(mezcla(C.linea, C.foco, L), 1); x.lineWidth = grosor * (1 + 0.4 * L); trazar(vivas); }
-    const orden = this.notas.filter(n => n.q.z > 10).sort((a, c) => c.q.z - a.q.z);
+    const muchas = this.notas.length > 3000, finos = new Map(); // con miles de notas, los puntos pequenos se pintan juntos por tono
+    const visibles = this.notas.filter(n => n.q.z > 10 && n.q.x > -20 && n.q.x < this.w + 20 && n.q.y > -20 && n.q.y < this.h + 20), orden = muchas && this.moviendo ? visibles : visibles.sort((a, c) => c.q.z - a.q.z), tonos = new Map();
     for (const n of orden) {
       const viva = !foco || n === foco || foco.vecinos.has(n), base = n.falta ? C.falta : n.rgb || C.punto;
-      const col = mezcla(C.fondo, n === foco ? mezcla(base, C.foco, L) : base, (viva ? Math.max(n.bruma, L) : n.bruma * (1 - 0.8 * L)) * (n.falta ? 0.6 : 1));
-      x.fillStyle = rgba(col, 1); x.beginPath(); x.arc(n.q.x, n.q.y, n.pr, 0, 7); x.fill();
+      const fuerza = Math.round((viva ? Math.max(n.bruma, L) : n.bruma * (1 - 0.8 * L)) * (n.falta ? 0.6 : 1) * 40) / 40, clave = n === foco ? '*' : base[0] * 65536 + base[1] * 256 + base[2] + fuerza;
+      let tono = tonos.get(clave); if (!tono) { tono = rgba(mezcla(C.fondo, n === foco ? mezcla(base, C.foco, L) : base, fuerza), 1); tonos.set(clave, tono); }
+      if (muchas && n.pr < 1.8) { let l = finos.get(tono); if (!l) finos.set(tono, l = []); l.push(n); continue; }
+      x.fillStyle = tono; if (n.pr < 1.8) { x.fillRect(n.q.x - n.pr, n.q.y - n.pr, 2 * n.pr, 2 * n.pr); continue; }
+      x.beginPath(); x.arc(n.q.x, n.q.y, n.pr, 0, 7); x.fill();
     }
+    for (const [tono, l] of finos) { x.fillStyle = tono; x.beginPath(); for (const n of l) x.rect(n.q.x - n.pr, n.q.y - n.pr, 2 * n.pr, 2 * n.pr); x.fill(); }
     // nombres: debajo del punto; aparecen al acercarse, los mas enlazados antes
     x.textAlign = 'center'; x.textBaseline = 'top'; const puestos = [], fade = this.ajustes.textFadeMultiplier || 0;
     const poner = (n, al, forzar) => {
@@ -299,7 +374,7 @@ class Grafo {
       puestos.push([X, Y, w]); x.fillStyle = rgba(C.texto, al); x.fillText(n.nombre, X, Y);
     };
     if (foco) { poner(foco, Math.max(L, 0.2), true); for (const n of foco.vecinos) if (n.q && n.q.z > 10) poner(n, L * 0.9); }
-    for (const n of [...orden].sort((a, c) => c.pr - a.pr)) if (n !== foco && !(foco && foco.vecinos.has(n))) poner(n, Math.max(0, Math.min(1, (n.pr - 5.2 + fade) / 4)) * n.bruma * (1 - 0.85 * L));
+    if (!this.movil || !this.moviendo) for (const n of orden.filter(n => n.pr > 5.2 - fade).sort((a, c) => c.pr - a.pr)) if (n !== foco && !(foco && foco.vecinos.has(n))) poner(n, Math.max(0, Math.min(1, (n.pr - 5.2 + fade) / 4)) * n.bruma * (1 - 0.85 * L));
   }
   apuntar() {
     if (this.tomada) { this.sobre = this.tomada; return; }
@@ -360,9 +435,16 @@ class Vista extends ItemView {
   getIcon() { return 'orbit'; }
   async onOpen() {
     this.contentEl.empty(); this.contentEl.addClass('project-spheres');
-    this.grafo = new Grafo(this.contentEl, { abrir: (n, aparte) => { if (!n.falta) this.app.workspace.openLinkText(n.id, '', aparte ? 'split' : 'tab'); } }, Platform.isMobile);
+    this.grafo = new Grafo(this.contentEl, { abrir: (n, aparte) => { if (!n.falta) this.app.workspace.openLinkText(n.id, '', aparte ? 'split' : 'tab'); }, guardar: s => this.guardar(s) }, Platform.isMobile);
     this.panel = new Panel(this.contentEl, async p => { this.plugin.datos.proyecto = p; await this.plugin.saveData(this.plugin.datos); this.grafo.tocado = false; await this.cargar(); });
     await this.cargar();
+  }
+  /* Las posiciones se guardan solo en este dispositivo, sin nombres de notas. */
+  guardado() { const s = this.app.loadLocalStorage('project-spheres'); return s && s.p && s.g ? s : null; }
+  guardar(s) {
+    const antes = this.guardado(); // conserva los demas proyectos y olvida las notas borradas
+    if (antes) { s.g = Object.assign(antes.g, s.g); for (const k in antes.p) if (!(k in s.p) && this.ids.has(k)) s.p[k] = antes.p[k]; }
+    try { this.app.saveLocalStorage('project-spheres', s); } catch (e) { /* sin espacio: se recalcula la proxima vez */ }
   }
   async onClose() { if (this.grafo) this.grafo.destruir(); this.grafo = null; }
   async cargar() {
@@ -384,7 +466,14 @@ class Vista extends ItemView {
     if (nota) filas = leerLeyenda(await vault.cachedRead(nota));
     if (!this.grafo) return;
     const [ns, ps] = soloProyecto(notas, pares, elegido);
-    this.grafo.datos(ns, ps, ajustes); this.panel.pintar(proyectos, elegido, leyendaVisible(filas, this.grafo.notas));
+    const firma = resumen(JSON.stringify([elegido, ajustes, ns.map(n => n.id), ps]));
+    if (firma === this.firma) { // mismas notas y enlaces: basta con repasar los colores
+      const idx = new Map(ns.map(n => [n.id, n])); for (const n of this.grafo.notas) { const m = idx.get(n.id); n.props = m.props; n.etiquetas = m.etiquetas; }
+      colorear(this.grafo.notas, ajustes.colorGroups); this.grafo.despertar();
+    } else {
+      this.firma = firma; this.ids = new Set(notas.map(n => resumen(n.id))); this.grafo.datos(ns, ps, ajustes, this.guardado());
+    }
+    this.panel.pintar(proyectos, elegido, leyendaVisible(filas, this.grafo.notas));
   }
 }
 module.exports = class ProjectSpheres extends Plugin {
