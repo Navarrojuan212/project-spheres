@@ -1,0 +1,7 @@
+.workspace-leaf-content[data-type="esferas-grafo"] .view-content { padding: 0; overflow: hidden; }
+.esferas-grafo canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.esferas-grafo { position: relative; }
+.esferas-grafo-panel { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.esferas-grafo-panel select { pointer-events: auto; align-self: flex-start; }
+.esferas-grafo-leyenda { font-size: 12px; line-height: 1.7; color: var(--text-muted); }
+.esferas-grafo-leyenda span { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }

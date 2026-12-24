@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="styles.css">
+<style>html,body{margin:0;height:100%;overflow:hidden}#c{width:100vw;height:100vh;--background-primary:#1e1e1e;--graph-node:#b3b3b3;--graph-node-unresolved:#666;--graph-line:#3f3f3f;--graph-text:#dadada;--graph-node-focused:#a88bfa;--text-muted:#b3b3b3;font-family:"Segoe UI"}
+.claro{--background-primary:#fff!important;--graph-node:#5c5c5c!important;--graph-node-unresolved:#ababab!important;--graph-line:#d4d4d4!important;--graph-text:#222!important}</style>
+<div id="c" class="esferas-grafo"></div><script>var module={exports:{}};window.require=()=>({Plugin:class{},ItemView:class{}});</script>
+<script src="datos-prueba.js"></script><script src="main.js"></script><script>
+const q=new URLSearchParams(location.search),c=document.getElementById('c');if(q.has('claro'))c.classList.add('claro');
+const g=new module.exports.Grafo(c,{abrir(){}});g.datos(D.notas,D.pares,{colorGroups:D.reglas});
+g.cam.giro=g.meta.giro=+(q.get('giro')||.5);if(!q.has('entrada')){g.quieto=true;g.brote=1}if(q.has('zoom'))g.tocado=true,g.cam.dist=g.meta.dist=g.distTodo/+q.get('zoom');
+if(q.has('nota')){g.cuadro(1);const n=g.notas.find(n=>n.nombre==q.get('nota'));g.raton=[n.q.x,n.q.y];g.luz=1;g.cuadro(100)}
+</script>

@@ -1,0 +1,10 @@
+{
+  "id": "esferas-grafo",
+  "name": "Esferas 3D",
+  "version": "1.2.0",
+  "minAppVersion": "1.16.2",
+  "description": "Explore your notes as a 3D graph where each top-level folder is a project with its own space and color legend.",
+  "author": "Navarro",
+  "authorUrl": "https://github.com/Navarrojuan212",
+  "isDesktopOnly": true
+}
