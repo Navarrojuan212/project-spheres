@@ -12,7 +12,7 @@ Explore your notes as a 3D graph where every project has its own space.
 - **Color legend.** With a project selected, it shows what each color means.
 - **Private.** No network use, and your notes are never modified.
 
-Desktop only.
+Works on desktop and mobile.
 
 ## Use
 
@@ -27,6 +27,17 @@ Select the **3D graph** icon in the ribbon, or run **Project Spheres: Open** fro
 | Drag a note | Move it |
 | Click a note (`Ctrl`/`Cmd`: to the side) | Open it |
 | Double-click the background | Show everything |
+
+On a phone or tablet:
+
+| Gesture | Effect |
+|---|---|
+| Drag with one finger | Rotate |
+| Pinch | Zoom |
+| Drag with two fingers | Pan |
+| Tap a note | Highlight its links |
+| Tap it again | Open it |
+| Double-tap the background | Show everything |
 
 ## Color legend
 
@@ -63,7 +74,7 @@ Explora tus notas en un grafo 3D donde cada proyecto tiene su propio espacio.
 - **Leyenda de colores,** tomada de la nota `_Colores.md` de cada proyecto (tabla de color, consulta y significado, como la de arriba).
 - **Privado:** no usa internet ni modifica tus notas.
 
-Solo para computador. Ábrelo con el icono **Grafo 3D** o con **Project Spheres: Abrir** en la paleta de comandos.
+Funciona en computador y en celular: un dedo gira, dos dedos acercan y desplazan, un toque resalta una nota y otro toque la abre. Ábrelo con el icono **Grafo 3D** o con **Project Spheres: Abrir** en la paleta de comandos.
 
 ## License
 

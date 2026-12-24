@@ -1,7 +1,7 @@
 /* Project Spheres: el grafo clasico de Obsidian (puntos, lineas finas, nombres) en 3D,
    con cada proyecto (carpeta raiz) en su propio espacio. No usa red ni modifica notas. */
 'use strict';
-const { Plugin, ItemView, moment } = require('obsidian');
+const { Plugin, ItemView, moment, Platform } = require('obsidian');
 const VISTA = 'project-spheres';
 const SEPARACION = 1.1; // hueco entre proyectos, en veces su radio medio
 const LARGO = 62; // largo de un enlace
@@ -64,7 +64,7 @@ function paso(g, alfa) {
   }
   for (const n of N) for (let c = 0; c < 3; c++) { n.v[c] *= 0.6; if (!n.fija) n.p[c] += Math.max(-25, Math.min(25, n.v[c])); }
 }
-function repartir(notas, enlaces) {
+function repartir(notas, enlaces, esfuerzo = 1) {
   const raices = new Map();
   for (const n of notas) {
     const i = n.id.indexOf('/'), raiz = n.raiz || (i > 0 ? n.id.slice(0, i) : '');
@@ -76,7 +76,7 @@ function repartir(notas, enlaces) {
   for (const g of grupos) {
     const n = g.notas.length;
     g.notas.forEach((x, i) => { x.p = direccion(i, n).map(c => c * 30 * Math.cbrt(n) * Math.cbrt((i + 1) / n)); });
-    const pasos = Math.max(60, Math.min(320, Math.round(4e7 / (n * n + 1))));
+    const pasos = Math.max(Math.round(60 * esfuerzo), Math.min(320, Math.round((4e7 * esfuerzo) / (n * n + 1))));
     for (let k = 0; k < pasos; k++) paso(g, Math.pow(0.01, k / pasos));
     g.r = envolver(g.notas) + 8;
   }
@@ -116,22 +116,23 @@ function colorear(notas, reglas) {
 
 /* ---------- dibujo ---------- */
 class Grafo {
-  constructor(caja, acciones) {
-    this.caja = caja; this.acciones = acciones;
-    this.lienzo = document.createElement('canvas'); caja.appendChild(this.lienzo); this.ctx = this.lienzo.getContext('2d');
+  constructor(caja, acciones, movil = false) {
+    this.caja = caja; this.acciones = acciones; this.movil = movil;
+    this.lienzo = document.createElement('canvas'); this.lienzo.dataset.ignoreSwipe = 'true'; /* que Obsidian no abra sus paneles al girar */ caja.appendChild(this.lienzo); this.ctx = this.lienzo.getContext('2d');
     this.sonda = document.createElement('span'); this.sonda.style.display = 'none'; caja.appendChild(this.sonda);
     this.cam = { giro: 0.5, alto: 0.8, dist: 1200, c: [0, 0, 0] }; this.meta = { giro: 0.5, alto: 0.8, dist: 1200, c: [0, 0, 0] };
     this.notas = []; this.grupos = []; this.enlaces = []; this.ajustes = {}; this.brote = 0; this.luz = 0;
     this.quieto = matchMedia('(prefers-reduced-motion: reduce)').matches; this.ultimoGesto = -1e9;
-    this.eventos(); this.medir();
+    this.eventos(); this.tactil(); this.medir();
     this.obs = new ResizeObserver(() => { this.medir(); this.encuadrar(!this.tocado); }); this.obs.observe(caja);
     const ciclo = ms => { this.raf = requestAnimationFrame(ciclo); this.cuadro(ms); };
     this.raf = requestAnimationFrame(ciclo);
   }
   destruir() { cancelAnimationFrame(this.raf); this.obs.disconnect(); this.caja.replaceChildren(); }
+  despertar() { this.ultimoGesto = performance.now(); }
   medir() {
     const r = this.caja.getBoundingClientRect(); this.w = r.width; this.h = r.height; this.dpr = Math.min(2, devicePixelRatio || 1);
-    this.lienzo.width = Math.max(1, this.w * this.dpr); this.lienzo.height = Math.max(1, this.h * this.dpr);
+    this.despertar(); this.lienzo.width = Math.max(1, this.w * this.dpr); this.lienzo.height = Math.max(1, this.h * this.dpr);
   }
   /* ajustes: el graph.json del grafo clasico (colores, tamano de punto y de linea, huerfanas) */
   datos(notas, pares, ajustes) {
@@ -145,8 +146,8 @@ class Grafo {
     if (this.ajustes.showOrphans === false) notas = notas.filter(n => n.vecinos.size);
     const tam = this.ajustes.nodeSizeMultiplier || 1;
     notas.forEach(n => { n.r = Math.max(4, Math.min(1.5 * Math.sqrt(n.vecinos.size + 1), 15)) * tam; });
-    this.notas = notas; this.grupos = repartir(notas, this.enlaces); colorear(notas, this.ajustes.colorGroups);
-    this.sobre = this.ultimo = null; this.alfa = 0; this.encuadrar(!this.tocado);
+    this.notas = notas; this.grupos = repartir(notas, this.enlaces, this.movil ? 0.3 : 1); colorear(notas, this.ajustes.colorGroups);
+    this.sobre = this.ultimo = this.fijada = null; this.despertar(); this.alfa = 0; this.encuadrar(!this.tocado);
   }
   encuadrar(aplicar) {
     if (!this.grupos.length || !this.w) return;
@@ -159,10 +160,12 @@ class Grafo {
     const L = this.lienzo; let modo = null, x0 = 0, y0 = 0, movio = 0;
     L.addEventListener('contextmenu', e => e.preventDefault());
     L.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch') return;
       modo = e.button === 2 || e.shiftKey ? 'mover' : this.sobre ? 'nota' : 'girar'; x0 = e.clientX; y0 = e.clientY; movio = 0;
       this.tomada = modo === 'nota' ? this.sobre : null; try { L.setPointerCapture(e.pointerId); } catch (_) { /* sin captura */ }
     });
     L.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch') return;
       const r = L.getBoundingClientRect(); this.raton = [e.clientX - r.left, e.clientY - r.top]; this.ultimoGesto = performance.now();
       if (!modo) return;
       const dx = e.clientX - x0, dy = e.clientY - y0; x0 = e.clientX; y0 = e.clientY; movio += Math.abs(dx) + Math.abs(dy);
@@ -175,6 +178,7 @@ class Grafo {
       } else { this.tocado = true; const k = this.cam.dist / this.foco; for (let c = 0; c < 3; c++) this.meta.c[c] -= dx * k * lado[c] - dy * k * arriba[c]; }
     });
     const fin = e => {
+      if (e.pointerType === 'touch') return;
       if (this.tomada) { this.tomada.fija = false; if (movio < 4 && e.type === 'pointerup') this.acciones.abrir(this.tomada, e.ctrlKey || e.metaKey); }
       modo = null; this.tomada = null;
     };
@@ -182,14 +186,54 @@ class Grafo {
     L.addEventListener('pointerleave', () => { if (!modo) this.raton = null; });
     L.addEventListener('dblclick', () => { if (!this.sobre) { this.tocado = false; this.meta.dist = this.distTodo; this.meta.c = [0, 0, 0]; } });
     L.addEventListener('wheel', e => {
-      e.preventDefault(); this.tocado = true; this.ultimoGesto = performance.now();
-      const antes = this.meta.dist, d = this.meta.dist = Math.max(80, Math.min(this.distTodo * 3, antes * Math.exp(e.deltaY * 0.0012)));
-      if (this.raton && d < antes) { // se acerca hacia el raton
-        const k = (antes - d) / this.foco, dx = this.raton[0] - this.w / 2, dy = this.raton[1] - this.h / 2;
-        const lado = [this.cg, 0, this.sg], arriba = [this.sa * this.sg, this.ca, -this.sa * this.cg];
-        for (let c = 0; c < 3; c++) this.meta.c[c] += dx * k * lado[c] - dy * k * arriba[c];
-      }
+      e.preventDefault(); this.acercar(Math.exp(e.deltaY * 0.0012), this.raton);
     }, { passive: false });
+  }
+  /* factor < 1 acerca hacia el punto p de la pantalla; > 1 aleja. */
+  acercar(factor, p) {
+    this.tocado = true; this.despertar();
+    const antes = this.meta.dist, d = this.meta.dist = Math.max(80, Math.min(this.distTodo * 3, antes * factor));
+    if (p && d < antes) this.mover(-(p[0] - this.w / 2), -(p[1] - this.h / 2), (antes - d) / this.foco);
+  }
+  /* Desplaza la vista dx, dy pixeles; k = unidades por pixel. */
+  mover(dx, dy, k = this.meta.dist / this.foco) {
+    const lado = [this.cg, 0, this.sg], arriba = [this.sa * this.sg, this.ca, -this.sa * this.cg];
+    for (let c = 0; c < 3; c++) this.meta.c[c] -= dx * k * lado[c] - dy * k * arriba[c];
+  }
+  /* Dedos: uno gira, dos acercan y desplazan; tocar una nota la resalta y tocarla otra vez la abre. */
+  tactil() {
+    const L = this.lienzo, dedos = new Map(); let movio = 0, varios = false, t0 = 0;
+    const punto = e => { const r = L.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const par = () => { const [a, b] = [...dedos.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])) }; };
+    L.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch') return;
+      if (!dedos.size) { movio = 0; varios = false; t0 = performance.now(); }
+      dedos.set(e.pointerId, punto(e)); varios = varios || dedos.size > 1; this.raton = null; this.despertar();
+      try { L.setPointerCapture(e.pointerId); } catch (_) { /* sin captura */ }
+    });
+    L.addEventListener('pointermove', e => {
+      const v = dedos.get(e.pointerId); if (!v) return;
+      const p = punto(e), dx = p[0] - v[0], dy = p[1] - v[1]; this.despertar();
+      if (dedos.size === 2) {
+        const a = par(); dedos.set(e.pointerId, p); const b = par();
+        this.acercar(a.d / b.d, [b.x, b.y]); this.mover(b.x - a.x, b.y - a.y); return;
+      }
+      dedos.set(e.pointerId, p); movio += Math.hypot(dx, dy);
+      if (varios || movio < 10) return; // temblor del dedo
+      this.tocado = true; this.meta.giro += dx * 0.008; this.meta.alto = Math.max(-1.5, Math.min(1.5, this.meta.alto + dy * 0.008));
+    });
+    const fin = e => {
+      if (!dedos.delete(e.pointerId) || dedos.size || varios || movio >= 10 || e.type !== 'pointerup' || performance.now() - t0 > 600) return;
+      const n = this.notaEn(punto(e), 22);
+      if (n && n === this.fijada) this.acciones.abrir(n, false); else this.fijada = n;
+    };
+    L.addEventListener('pointerup', fin); L.addEventListener('pointercancel', fin);
+  }
+  /* Nota mas cercana a p; con el dedo el margen es mayor y gana la mas proxima al toque. */
+  notaEn(p, margen) {
+    let mejor = null, d0 = 1e9;
+    for (const n of this.notas) if (n.q && n.q.z > 10) { const d = Math.max(0, Math.hypot(n.q.x - p[0], n.q.y - p[1]) - n.pr); if (d < margen && d < d0) { d0 = d; mejor = n; } }
+    return mejor;
   }
   leerTema() {
     const leer = (...vs) => {
@@ -205,11 +249,11 @@ class Grafo {
   cuadro(ms) {
     if (!this.caja.offsetParent || !this.grupos.length || !this.w) return;
     const reposo = ms - this.ultimoGesto > 2500 && !(this.alfa > 0.005) && this.brote >= 1;
-    if (reposo && this.antes && ms - this.antes < 30) return; // en reposo, ~30 cuadros por segundo
+    if (reposo && this.antes && ms - this.antes < (this.movil ? 1000 : 30)) return; // en reposo, ~30 cuadros por segundo; en el celular uno, para cuidar la bateria
     const dt = Math.min(0.1, (ms - (this.antes || ms)) / 1000); this.antes = ms;
     if (!this.temaMs || ms - this.temaMs > 2000) { this.leerTema(); this.temaMs = ms; }
     this.brote = this.quieto ? 1 : Math.min(1, this.brote + dt / 1.1);
-    if (reposo && !this.quieto && !this.sobre) this.meta.giro += dt * 0.03;
+    if (reposo && !this.quieto && !this.sobre && !this.movil) this.meta.giro += dt * 0.03;
     if (this.alfa > 0.005) { for (const g of this.grupos) if (g.notas.length < 900 && (!this.tomada || this.tomada.grupo === g)) paso(g, this.alfa); if (!this.tomada) this.alfa *= 0.96; }
     const k = 1 - Math.exp(-dt * 9), c = this.cam, m = this.meta;
     c.giro += (m.giro - c.giro) * k; c.alto += (m.alto - c.alto) * k; c.dist += (m.dist - c.dist) * k;
@@ -259,7 +303,7 @@ class Grafo {
   }
   apuntar() {
     if (this.tomada) { this.sobre = this.tomada; return; }
-    this.sobre = null; let mejor = 1e9;
+    this.sobre = this.raton ? null : this.fijada || null; let mejor = 1e9;
     if (this.raton) for (const n of this.notas) if (n.q.z > 10 && n.q.z < mejor && Math.hypot(n.q.x - this.raton[0], n.q.y - this.raton[1]) < Math.max(n.pr + 2, 7)) { mejor = n.q.z; this.sobre = n; }
     this.lienzo.style.cursor = this.sobre ? 'pointer' : 'grab';
   }
@@ -316,7 +360,7 @@ class Vista extends ItemView {
   getIcon() { return 'orbit'; }
   async onOpen() {
     this.contentEl.empty(); this.contentEl.addClass('project-spheres');
-    this.grafo = new Grafo(this.contentEl, { abrir: (n, aparte) => { if (!n.falta) this.app.workspace.openLinkText(n.id, '', aparte ? 'split' : 'tab'); } });
+    this.grafo = new Grafo(this.contentEl, { abrir: (n, aparte) => { if (!n.falta) this.app.workspace.openLinkText(n.id, '', aparte ? 'split' : 'tab'); } }, Platform.isMobile);
     this.panel = new Panel(this.contentEl, async p => { this.plugin.datos.proyecto = p; await this.plugin.saveData(this.plugin.datos); this.grafo.tocado = false; await this.cargar(); });
     await this.cargar();
   }

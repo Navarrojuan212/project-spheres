@@ -5,3 +5,4 @@
 .project-spheres-panel select { pointer-events: auto; align-self: flex-start; }
 .project-spheres-leyenda { font-size: 12px; line-height: 1.7; color: var(--text-muted); }
 .project-spheres-leyenda span { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
+.is-mobile .project-spheres-leyenda { font-size: 14px; }
