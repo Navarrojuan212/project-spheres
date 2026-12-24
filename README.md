@@ -1,4 +1,4 @@
-# Esferas 3D
+# Project Spheres
 
 Explore your notes as a 3D graph where every project has its own space.
 
@@ -16,7 +16,7 @@ Desktop only.
 
 ## Use
 
-Select the **3D graph** icon in the ribbon, or run **Esferas 3D: Open** from the command palette.
+Select the **3D graph** icon in the ribbon, or run **Project Spheres: Open** from the command palette.
 
 | Gesture | Effect |
 |---|---|
@@ -45,7 +45,7 @@ Only colors that appear in the graph are listed.
 
 ## Manual installation
 
-Copy `main.js`, `manifest.json` and `styles.css` from the latest release to `<vault>/.obsidian/plugins/esferas-grafo/`, then restart the app and turn the plugin on in **Settings → Community plugins**.
+Copy `main.js`, `manifest.json` and `styles.css` from the latest release to `<vault>/.obsidian/plugins/project-spheres/`, then restart the app and turn the plugin on in **Settings → Community plugins**.
 
 ## Development
 
@@ -63,7 +63,7 @@ Explora tus notas en un grafo 3D donde cada proyecto tiene su propio espacio.
 - **Leyenda de colores,** tomada de la nota `_Colores.md` de cada proyecto (tabla de color, consulta y significado, como la de arriba).
 - **Privado:** no usa internet ni modifica tus notas.
 
-Solo para computador. Ábrelo con el icono **Grafo 3D** o con **Esferas 3D: Abrir** en la paleta de comandos.
+Solo para computador. Ábrelo con el icono **Grafo 3D** o con **Project Spheres: Abrir** en la paleta de comandos.
 
 ## License
 

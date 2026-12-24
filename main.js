@@ -1,8 +1,8 @@
-/* Esferas 3D: el grafo clasico de Obsidian (puntos, lineas finas, nombres) en 3D,
+/* Project Spheres: el grafo clasico de Obsidian (puntos, lineas finas, nombres) en 3D,
    con cada proyecto (carpeta raiz) en su propio espacio. No usa red ni modifica notas. */
 'use strict';
 const { Plugin, ItemView, moment } = require('obsidian');
-const VISTA = 'esferas-grafo';
+const VISTA = 'project-spheres';
 const SEPARACION = 1.1; // hueco entre proyectos, en veces su radio medio
 const LARGO = 62; // largo de un enlace
 /* Textos: espanol si Obsidian esta en espanol; ingles en los demas idiomas. */
@@ -289,10 +289,10 @@ function leyendaVisible(filas, notas) {
 /* Controles sobre el lienzo: selector de proyecto y leyenda. */
 class Panel {
   constructor(caja, alElegir) {
-    this.el = document.createElement('div'); this.el.className = 'esferas-grafo-panel';
+    this.el = document.createElement('div'); this.el.className = 'project-spheres-panel';
     this.lista = document.createElement('select'); this.lista.className = 'dropdown'; this.lista.setAttribute('aria-label', tx('proyecto'));
     this.lista.addEventListener('change', () => alElegir(this.lista.value));
-    this.leyenda = document.createElement('div'); this.leyenda.className = 'esferas-grafo-leyenda';
+    this.leyenda = document.createElement('div'); this.leyenda.className = 'project-spheres-leyenda';
     this.el.append(this.lista, this.leyenda); caja.appendChild(this.el);
   }
   pintar(proyectos, elegido, filas) {
@@ -315,7 +315,7 @@ class Vista extends ItemView {
   getDisplayText() { return tx('vista'); }
   getIcon() { return 'orbit'; }
   async onOpen() {
-    this.contentEl.empty(); this.contentEl.addClass('esferas-grafo');
+    this.contentEl.empty(); this.contentEl.addClass('project-spheres');
     this.grafo = new Grafo(this.contentEl, { abrir: (n, aparte) => { if (!n.falta) this.app.workspace.openLinkText(n.id, '', aparte ? 'split' : 'tab'); } });
     this.panel = new Panel(this.contentEl, async p => { this.plugin.datos.proyecto = p; await this.plugin.saveData(this.plugin.datos); this.grafo.tocado = false; await this.cargar(); });
     await this.cargar();
@@ -343,7 +343,7 @@ class Vista extends ItemView {
     this.grafo.datos(ns, ps, ajustes); this.panel.pintar(proyectos, elegido, leyendaVisible(filas, this.grafo.notas));
   }
 }
-module.exports = class Esferas3D extends Plugin {
+module.exports = class ProjectSpheres extends Plugin {
   async onload() {
     this.datos = Object.assign({ proyecto: '' }, await this.loadData());
     this.registerView(VISTA, h => new Vista(h, this));
